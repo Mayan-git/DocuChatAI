@@ -1,0 +1,28 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    match /documents/{docId} {
+      allow read: if isOwner(resource.data.userId);
+      allow create: if isOwner(request.resource.data.userId);
+      // Only the owner may update/delete; status/pageCount/etc. are otherwise
+      // written by the backend via the Admin SDK, which bypasses these rules.
+      allow update, delete: if isOwner(resource.data.userId);
+
+      match /chunks/{chunkId} {
+        allow read: if isOwner(get(/databases/$(database)/documents/documents/$(docId)).data.userId);
+        allow write: if false; // chunks are only ever written server-side via Admin SDK
+      }
+
+      match /messages/{messageId} {
+        allow read: if isOwner(get(/databases/$(database)/documents/documents/$(docId)).data.userId);
+        allow write: if false; // messages are only ever written server-side via Admin SDK
+      }
+    }
+  }
+}
